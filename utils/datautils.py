@@ -29,30 +29,30 @@ def get_wikitext2(nsamples, seed, seqlen, model, hf_token, eval_mode=False):
             trainloader.append((inp, tar))
         return trainloader
 
-def get_ptb(nsamples, seed, seqlen, model):
-    from datasets import load_dataset
-    traindata = load_dataset('ptb_text_only', 'penn_treebank', split='train')
-    valdata = load_dataset('ptb_text_only',
-                           'penn_treebank',
-                           split='validation')
+def get_ptb(nsamples, seed, seqlen, model, hf_token=None, eval_mode=False):
 
-    from transformers import AutoTokenizer
-    tokenizer = AutoTokenizer.from_pretrained(model, use_fast=True)
-    trainenc = tokenizer("\n\n".join(traindata['sentence']),
-                         return_tensors='pt')
-    testenc = tokenizer("\n\n".join(valdata['sentence']), return_tensors='pt')
+    if hf_token is None:
+        tokenizer = transformers.AutoTokenizer.from_pretrained(model, use_fast=True)
+    else:
+        tokenizer = transformers.AutoTokenizer.from_pretrained(model, use_fast=True, use_auth_token=hf_token)
 
-    import random
-    random.seed(seed)
-    trainloader = []
-    for _ in range(nsamples):
-        i = random.randint(0, trainenc.input_ids.shape[1] - seqlen - 1)
-        j = i + seqlen
-        inp = trainenc.input_ids[:, i:j]
-        tar = inp.clone()
-        tar[:, :-1] = -100
-        trainloader.append((inp, tar))
-    return trainloader, testenc
+    if eval_mode:
+        valdata = datasets.load_dataset('ptb_text_only', 'penn_treebank', split='validation', trust_remote_code=True)
+        testenc = tokenizer("\n\n".join(valdata['sentence']), return_tensors='pt')
+        return testenc
+    else:
+        traindata = datasets.load_dataset('ptb_text_only', 'penn_treebank', split='train', trust_remote_code=True)
+        trainenc = tokenizer("\n\n".join(traindata['sentence']), return_tensors='pt')
+        random.seed(seed)
+        trainloader = []
+        for _ in range(nsamples):
+            i = random.randint(0, trainenc.input_ids.shape[1] - seqlen - 1)
+            j = i + seqlen
+            inp = trainenc.input_ids[:, i:j]
+            tar = inp.clone()
+            tar[:, :-1] = -100
+            trainloader.append((inp, tar))
+        return trainloader
 
 
 def get_c4(nsamples, seed, seqlen, model, hf_token=None, eval_mode=False):
